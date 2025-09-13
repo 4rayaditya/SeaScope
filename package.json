@@ -1,0 +1,29 @@
+{
+  "name": "shipping-container-tracker",
+  "version": "1.0.0",
+  "description": "A visually stunning website that tracks a single cargo ship on its journey across the ocean using a 3D globe with compelling narrative and key milestones.",
+  "main": "index.html",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "shipping",
+    "container",
+    "tracker",
+    "3d",
+    "globe",
+    "maritime",
+    "visualization",
+    "threejs"
+  ],
+  "author": "Your Name",
+  "license": "MIT",
+  "devDependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  },
+  "dependencies": {
+    "three": "^0.128.0"
+  }
+}
