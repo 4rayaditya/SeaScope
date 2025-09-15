@@ -229,7 +229,9 @@ body {
         inset 0 0 50px rgba(0, 188, 212, 0.1);
     transform-style: preserve-3d;
     perspective: 1000px;
-    min-height: 400px; /* ensure visible area for renderer */
+    min-height: 500px;
+    height: 100%;
+    width: 100%;
 }
 
 #leafletContainer.leaflet-container {
@@ -245,7 +247,7 @@ body {
 #globe-canvas {
     width: 100%;
     height: 100%;
-    display: block;
+    display: none;
     z-index: 2;
 }
 
@@ -255,9 +257,12 @@ body {
     left: 0;
     width: 100%;
     height: 100%;
-    display: none;
+    display: block;
     z-index: 5;
     pointer-events: auto;
+    border-radius: 20px;
+    background: #06132a;
+    border: 2px solid #00bcd4; /* Temporary border to see if canvas is visible */
 }
 
 .globe-overlay {
@@ -296,6 +301,17 @@ body {
 .zoom-btn:hover {
     transform: translateY(-1px);
     box-shadow: 0 6px 18px rgba(0, 188, 212, 0.25);
+}
+
+.follow-btn {
+    background: rgba(12, 20, 69, 0.8) !important;
+    border: 1px solid rgba(0, 188, 212, 0.4) !important;
+}
+
+.follow-btn.active {
+    background: rgba(0, 188, 212, 0.3) !important;
+    border: 1px solid #00bcd4 !important;
+    color: #00bcd4 !important;
 }
 
 .ship-marker {

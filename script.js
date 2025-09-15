@@ -16,6 +16,7 @@ class ContainerTracker {
         this.currentMode = 'globe';
         this.textures = {};
         this.flatMapMesh = null;
+        this.followShip = false; // Whether to automatically follow ship position
         
         // Leaflet (2D map) state
         this.leafletMap = null;
@@ -40,24 +41,66 @@ class ContainerTracker {
         this.init();
     }
     initWorldWind() {
-        if (!window.WorldWind) return;
+        console.log('Initializing WorldWind...');
+        if (!window.WorldWind) {
+            console.error('WorldWind library not loaded');
+            return;
+        }
+        
         const canvasId = 'ww-canvas';
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) {
+            console.error('WorldWind canvas not found:', canvasId);
+            return;
+        }
+        
+        console.log('Canvas found, creating WorldWindow...');
         try {
             this.wwd = new WorldWind.WorldWindow(canvasId);
-        } catch (e) { return; }
+            console.log('WorldWindow created successfully');
+            
+            // Ensure canvas is properly sized
+            const container = canvas.parentElement;
+            if (container) {
+                canvas.width = container.clientWidth;
+                canvas.height = container.clientHeight;
+                console.log('Canvas sized:', canvas.width, 'x', canvas.height);
+            }
+            
+            // Set up proper navigation controls
+            this.wwd.navigator.range = 20000000; // 20,000km altitude for good overview
+            this.wwd.navigator.tilt = 0; // Start with no tilt
+            this.wwd.navigator.heading = 0; // Start with no rotation
+            console.log('Navigation controls set');
+            
+        } catch (e) { 
+            console.error('Failed to initialize WorldWind:', e);
+            return; 
+        }
 
-        // Use the user's provided WorldWind approach: imagery + controls
-        const layers = [
-            new WorldWind.BMNGLayer(),
-            new WorldWind.BMNGLandsatLayer(),
-            new WorldWind.BingAerialWithLabelsLayer(),
-            new WorldWind.CompassLayer(),
-            new WorldWind.CoordinatesDisplayLayer(this.wwd),
-            new WorldWind.ViewControlsLayer(this.wwd)
-        ];
-        layers.forEach(l => this.wwd.addLayer(l));
+        // Use basic layers first to test
+        console.log('Adding basic layers...');
+        try {
+            // Add basic Blue Marble layer first
+            const bmngLayer = new WorldWind.BMNGLayer();
+            this.wwd.addLayer(bmngLayer);
+            console.log('Added BMNG layer');
+            
+            // Add controls
+            const compassLayer = new WorldWind.CompassLayer();
+            this.wwd.addLayer(compassLayer);
+            console.log('Added Compass layer');
+            
+            const viewControlsLayer = new WorldWind.ViewControlsLayer(this.wwd);
+            this.wwd.addLayer(viewControlsLayer);
+            console.log('Added ViewControls layer');
+            
+        } catch (e) {
+            console.error('Error adding layers:', e);
+        }
 
         // Add ship layer for WorldWind
+        console.log('Creating ship layer...');
         this.wwShipLayer = new WorldWind.RenderableLayer("Ship");
         this.wwd.addLayer(this.wwShipLayer);
 
@@ -71,6 +114,7 @@ class ContainerTracker {
         this.wwShip = new WorldWind.Placemark(new WorldWind.Position(start.lat, start.lng, 0), true, shipAttributes);
         this.wwShip.label = "MV Ocean Explorer";
         this.wwShipLayer.addRenderable(this.wwShip);
+        console.log('Ship placemark created at:', start.lat, start.lng);
 
         // Create ship trail
         this.wwTrail = new WorldWind.Path([]);
@@ -82,13 +126,41 @@ class ContainerTracker {
         this.wwTrail.attributes.drawInterior = false;
         this.wwShipLayer.addRenderable(this.wwTrail);
 
-        // Fly to start position with good viewing angle
-        const goTo = new WorldWind.GoToAnimator(this.wwd);
-        goTo.goTo(new WorldWind.Location(start.lat, start.lng, 1000000)); // 1000km altitude
+        // Set initial view to show the whole Earth (no automatic ship following)
+        console.log('Setting initial view to show whole Earth...');
+        // Don't automatically fly to ship position - let user explore freely
+        
+        // Add a simple test shape to see if WorldWind is working
+        console.log('Adding test shape...');
+        try {
+            const testShape = new WorldWind.SurfaceCircle(
+                new WorldWind.Location(0, 0), // Center of Earth
+                1000000 // 1000km radius
+            );
+            testShape.attributes = new WorldWind.ShapeAttributes(null);
+            testShape.attributes.outlineColor = WorldWind.Color.RED;
+            testShape.attributes.outlineWidth = 5;
+            testShape.attributes.drawOutline = true;
+            testShape.attributes.drawInterior = false;
+            this.wwShipLayer.addRenderable(testShape);
+            console.log('Test shape added');
+        } catch (e) {
+            console.error('Error adding test shape:', e);
+        }
+        
+        // Force a redraw
+        console.log('Forcing redraw...');
+        this.wwd.redraw();
 
         // Handle window resize for WorldWind
         window.addEventListener('resize', () => {
             if (this.wwd && document.getElementById('ww-canvas').style.display !== 'none') {
+                const canvas = document.getElementById('ww-canvas');
+                const container = canvas.parentElement;
+                if (container) {
+                    canvas.width = container.clientWidth;
+                    canvas.height = container.clientHeight;
+                }
                 this.wwd.redraw();
             }
         });
@@ -96,13 +168,19 @@ class ContainerTracker {
 
     async init() {
         await this.loadJourneyData();
+        this.setupEventListeners();
+        this.setupUI();
+        
+        // Initialize WorldWind first as the primary globe
+        this.initWorldWind();
+        
+        // Initialize Three.js but keep it hidden
         await this.loadTextures();
         this.setupThreeJS();
-        this.setupEventListeners();
         this.createGlobe();
         this.createShip();
-        this.setupUI();
-        // Default to realistic WorldWind globe instead of the stylized Three.js sphere
+        
+        // Show WorldWind globe by default
         this.showGlobeMode();
         this.hideLoadingScreen();
         this.startJourney();
@@ -691,6 +769,14 @@ class ContainerTracker {
             zoomOutBtn.addEventListener('click', () => this.zoomGlobe(-1));
         }
 
+        // Follow ship button
+        const followShipBtn = document.getElementById('followShipBtn');
+        if (followShipBtn) {
+            followShipBtn.addEventListener('click', () => {
+                this.toggleFollowShip();
+            });
+        }
+
         // Modal close
         document.getElementById('closeModal').addEventListener('click', () => {
             this.closeModal();
@@ -719,6 +805,24 @@ class ContainerTracker {
         const delta = direction > 0 ? -0.3 : 0.3;
         const newZ = THREE.MathUtils.clamp(this.camera.position.z + delta, 1.8, 8);
         this.camera.position.z = newZ;
+    }
+
+    toggleFollowShip() {
+        this.followShip = !this.followShip;
+        const followBtn = document.getElementById('followShipBtn');
+        
+        if (this.followShip) {
+            followBtn.classList.add('active');
+            followBtn.title = 'Stop Following Ship';
+            // If ship position exists, fly to it
+            if (this.currentPosition && this.wwd) {
+                const goTo = new WorldWind.GoToAnimator(this.wwd);
+                goTo.goTo(new WorldWind.Location(this.currentPosition.lat, this.currentPosition.lng, 1000000));
+            }
+        } else {
+            followBtn.classList.remove('active');
+            followBtn.title = 'Follow Ship';
+        }
     }
 
     startLiveStream(mmsi) {
@@ -1075,6 +1179,13 @@ class ContainerTracker {
                 if (this.wwTrail) {
                     this.wwTrail.positions = this.wwTrailPositions;
                 }
+                
+                // Only follow ship if followShip is enabled
+                if (this.followShip) {
+                    const goTo = new WorldWind.GoToAnimator(this.wwd);
+                    goTo.goTo(new WorldWind.Location(position.lat, position.lng, 1000000));
+                }
+                
                 // Redraw WorldWind
                 this.wwd.redraw();
             }
@@ -1391,8 +1502,21 @@ class ContainerTracker {
             setTimeout(() => {
                 loadingScreen.style.display = 'none';
                 app.style.display = 'block';
+                
                 // Force a resize to ensure renderer and camera match final sizes
                 this.onWindowResize();
+                
+                // Ensure WorldWind is properly sized and rendered
+                if (this.wwd) {
+                    const canvas = document.getElementById('ww-canvas');
+                    const container = canvas.parentElement;
+                    if (container) {
+                        canvas.width = container.clientWidth;
+                        canvas.height = container.clientHeight;
+                    }
+                    this.wwd.redraw();
+                }
+                
                 // Render a frame immediately so the globe appears
                 if (this.renderer && this.scene && this.camera) {
                     this.renderer.render(this.scene, this.camera);
@@ -1436,7 +1560,15 @@ class ContainerTracker {
         const wwCanvas = document.getElementById('ww-canvas');
         const threeCanvas = document.getElementById('globe-canvas');
         const overlayEl = document.querySelector('.globe-overlay');
-        if (wwCanvas) wwCanvas.style.display = 'block';
+        if (wwCanvas) {
+            wwCanvas.style.display = 'block';
+            // Ensure canvas is properly sized
+            const container = wwCanvas.parentElement;
+            if (container) {
+                wwCanvas.width = container.clientWidth;
+                wwCanvas.height = container.clientHeight;
+            }
+        }
         if (threeCanvas) threeCanvas.style.display = 'none';
         if (overlayEl) overlayEl.style.display = 'none';
         
@@ -1446,6 +1578,13 @@ class ContainerTracker {
             // Force canvas resize and redraw
             setTimeout(() => {
                 if (this.wwd) {
+                    // Ensure proper sizing
+                    const canvas = document.getElementById('ww-canvas');
+                    const container = canvas.parentElement;
+                    if (container) {
+                        canvas.width = container.clientWidth;
+                        canvas.height = container.clientHeight;
+                    }
                     this.wwd.redraw();
                 }
             }, 100);
